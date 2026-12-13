@@ -1,0 +1,18 @@
+# The apps on the cluster. Argo CD installs each entry as its own Application; changing a version
+# here and pushing is a deploy.
+#
+#   <name>:
+#     repo: where the app's Helm chart is: a git repository or a chart registry
+#     path: the chart's folder in a git repository (leave out for a registry)
+#     chart: the chart's name in a registry        (leave out for a git repository)
+#     version: the git tag, branch or commit, or the chart version in a registry
+#     namespace: defaults to <name>
+#     values: passed to the chart as its values
+#
+# apps:
+#   dinner-orders:
+#     repo: git@github.com:vantage-apps/dinner-orders.git
+#     path: chart
+#     version: v1.4.2
+
+apps: {}

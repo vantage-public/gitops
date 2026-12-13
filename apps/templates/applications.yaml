@@ -1,0 +1,35 @@
+{{- range $name, $app := .Values.apps }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  finalizers:
+    # Removing an entry from values.yaml removes what the app installed.
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: {{ required (printf "apps.%s.repo is required" $name) $app.repo }}
+    {{- if $app.chart }}
+    chart: {{ $app.chart }}
+    {{- else }}
+    path: {{ required (printf "apps.%s needs a chart or a path" $name) $app.path }}
+    {{- end }}
+    targetRevision: {{ required (printf "apps.%s.version is required" $name) $app.version | quote }}
+    {{- with $app.values }}
+    helm:
+      valuesObject:
+        {{- toYaml . | nindent 8 }}
+    {{- end }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: {{ $app.namespace | default $name }}
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+{{- end }}
