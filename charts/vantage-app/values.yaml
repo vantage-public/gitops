@@ -1,5 +1,8 @@
-# The app's image, with its tag. Built for arm64: the cluster's nodes are Arm.
+# The app's image, without a tag: terraform sets it, and this repository cannot change it.
 image: ""
+# The version to run: the one thing an app's file here (apps/<name>.yaml) sets. Built for arm64:
+# the cluster's nodes are Arm.
+tag: ""
 
 # demo or app: set by the `apps` chart from the list the app is in. It becomes the `tier` label.
 tier: ""

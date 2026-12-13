@@ -20,7 +20,7 @@ spec:
     spec:
       containers:
         - name: app
-          image: {{ required "image is required" .Values.image }}
+          image: {{ required "image is required" .Values.image }}{{ with .Values.tag }}:{{ . }}{{ end }}
           ports:
             - name: http
               containerPort: {{ .Values.port }}
@@ -32,7 +32,7 @@ spec:
           # The Secrets terraform makes for what the app was granted: `app` for its secrets, and one
           # per database server it has a database on (SECRET_POSTGRES_URL, ...). Absent otherwise.
           envFrom:
-            {{- range list "app" "postgres" "mysql" "mongo" }}
+            {{- range list "app" "postgres" "mysql" "mongo" "surreal" }}
             - secretRef:
                 name: {{ . }}
                 optional: true

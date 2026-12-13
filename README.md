@@ -1,13 +1,21 @@
 # vantage-gitops
 
-What runs on the `vantage-apps` cluster. Argo CD watches `main` and makes the cluster match.
+Which version of each app runs on the `vantage-apps` cluster. Argo CD watches `main` and makes the
+cluster match.
 
-`apps/values.yaml` lists the apps, demos and real ones, each with the image it runs. To deploy or
-upgrade an app, change its image and push. Its namespace, hostname and secrets are not here: they
-come from the app's entry in `vantage-terraform` (`gke-apps.tf`).
+`apps/<name>.yaml` holds one line, the version of the app's image:
 
-```sh
-helm template apps apps --namespace argocd
+```yaml
+tag: 1.20.0-arm64
 ```
 
-The cluster itself, Argo CD and the key it reads this repository with are in `vantage-terraform`.
+To release, change it and push. Everything else about an app is not here: its namespace, hostname,
+secrets, databases and which image it runs come from its entry in `vantage-terraform`
+(`live/prod/terragrunt.stack.hcl`), which also makes the app's Argo CD Application. A file here for
+an app that terraform does not list does nothing.
+
+`charts/vantage-app` is the chart every app is installed with.
+
+```sh
+helm template dinner-orders charts/vantage-app -f apps/dinner-orders.yaml --set image=example/app --set tier=demo
+```
