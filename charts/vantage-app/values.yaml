@@ -1,0 +1,30 @@
+# The app's image, with its tag. Built for arm64: the cluster's nodes are Arm.
+image: ""
+
+# The hostname the app is served on. *.vantage-ui.com and *.apps.vantage-ui.com have a certificate.
+host: ""
+
+# The Vantage profile the server runs under (application.yaml `profiles:`).
+profile: prod
+
+# Plain settings, as environment variables.
+env: {}
+
+# Whether the app has secrets. They are not chosen here: vantage-terraform (gke-apps.tf) decides
+# what an app may use, e.g. `openrouter = true`, and puts a Secret named `app` in its namespace.
+# With `true`, every key of that Secret becomes an environment variable (SECRET_AI_KEY, ...).
+secrets: false
+
+port: 8090
+
+resources:
+  requests:
+    cpu: 25m
+    memory: 96Mi
+  limits:
+    memory: 512Mi
+
+# The shared Gateway the route attaches to.
+gateway:
+  name: main
+  namespace: envoy-gateway-system

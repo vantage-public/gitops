@@ -9,7 +9,8 @@ metadata:
     # Removing an entry from values.yaml removes what the app installed.
     - resources-finalizer.argocd.argoproj.io
 spec:
-  project: default
+  # `demo` lets an app bring its workload and its route into a demo-* namespace, nothing else.
+  project: {{ $app.project | default "demo" }}
   source:
     repoURL: {{ required (printf "apps.%s.repo is required" $name) $app.repo }}
     {{- if $app.chart }}
@@ -25,11 +26,9 @@ spec:
     {{- end }}
   destination:
     server: https://kubernetes.default.svc
-    namespace: {{ $app.namespace | default $name }}
+    namespace: {{ $app.namespace | default (printf "demo-%s" $name) }}
   syncPolicy:
     automated:
       prune: true
       selfHeal: true
-    syncOptions:
-      - CreateNamespace=true
 {{- end }}

@@ -1,18 +1,26 @@
 # The apps on the cluster. Argo CD installs each entry as its own Application; changing a version
 # here and pushing is a deploy.
 #
+# An app must first be declared in vantage-terraform (gke-apps.tf), under the same name: that makes
+# its namespace and grants what it may use (its secrets). Without it there is nowhere to deploy to.
+#
 #   <name>:
 #     repo: where the app's Helm chart is: a git repository or a chart registry
 #     path: the chart's folder in a git repository (leave out for a registry)
 #     chart: the chart's name in a registry        (leave out for a git repository)
 #     version: the git tag, branch or commit, or the chart version in a registry
-#     namespace: defaults to <name>
+#     namespace: defaults to demo-<name>; name it only for an app that is not a demo
+#     project: the Argo CD project, defaults to demo
 #     values: passed to the chart as its values
 #
-# apps:
-#   dinner-orders:
-#     repo: git@github.com:vantage-apps/dinner-orders.git
-#     path: chart
-#     version: v1.4.2
+# Most apps use this repository's charts/vantage-app; its values.yaml lists what `values` takes.
 
-apps: {}
+apps:
+  dinner-orders:
+    repo: git@github.com:romaninsh/vantage-gitops.git
+    path: charts/vantage-app
+    version: main
+    values:
+      image: europe-west2-docker.pkg.dev/inlaid-agility-461020-e4/dinner-orders-test/dinner-orders:1.20.0-arm64
+      host: dinner.apps.vantage-ui.com
+      secrets: true

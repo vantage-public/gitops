@@ -1,0 +1,5 @@
+apiVersion: v2
+name: vantage-app
+description: One Vantage app, a vantage-server image with its project and frontend, on its hostname
+type: application
+version: 0.1.0
