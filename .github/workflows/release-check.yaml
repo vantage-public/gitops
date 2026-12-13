@@ -1,0 +1,37 @@
+# A release is a pull request from release/<app> that changes one thing: the version in
+# apps/<app>.yaml. This fails any such pull request that does more, so that merging one needs no
+# more than reading its title. Pull requests from other branches (the chart, this file) are not
+# releases and are read in full.
+name: release-check
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  release:
+    if: startsWith(github.head_ref, 'release/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Only the app's version changes
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          app="${HEAD_REF#release/}"
+          [[ "$app" =~ ^[a-z][a-z0-9-]*[a-z0-9]$ ]] || { echo "::error::not an app's name: '$app'"; exit 1; }
+
+          changed="$(git diff --name-only "$(git merge-base "$BASE_SHA" "$HEAD_SHA")" "$HEAD_SHA")"
+          [ "$changed" = "apps/$app.yaml" ] || { echo "::error::a release of $app changes apps/$app.yaml only; this changes:"; echo "$changed"; exit 1; }
+
+          grep -Eqx 'tag: [A-Za-z0-9][A-Za-z0-9._-]*' "apps/$app.yaml" && [ "$(wc -l < "apps/$app.yaml")" -eq 1 ] \
+            || { echo "::error::apps/$app.yaml holds one line, 'tag: <version>'"; exit 1; }
