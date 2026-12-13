@@ -1,4 +1,10 @@
-{{- range $name, $app := .Values.apps }}
+{{- /* tier -> its apps and its Argo CD project. A project lets an app bring its workload into a
+       namespace of its tier, nothing else. */ -}}
+{{- $tiers := dict
+      "demo" (dict "apps" .Values.demo "project" "demo")
+      "app"  (dict "apps" .Values.apps "project" "apps") -}}
+{{- range $tier, $group := $tiers }}
+{{- range $name, $app := $group.apps }}
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -9,26 +15,21 @@ metadata:
     # Removing an entry from values.yaml removes what the app installed.
     - resources-finalizer.argocd.argoproj.io
 spec:
-  # `demo` lets an app bring its workload and its route into a demo-* namespace, nothing else.
-  project: {{ $app.project | default "demo" }}
+  project: {{ $group.project }}
   source:
-    repoURL: {{ required (printf "apps.%s.repo is required" $name) $app.repo }}
-    {{- if $app.chart }}
-    chart: {{ $app.chart }}
-    {{- else }}
-    path: {{ required (printf "apps.%s needs a chart or a path" $name) $app.path }}
-    {{- end }}
-    targetRevision: {{ required (printf "apps.%s.version is required" $name) $app.version | quote }}
-    {{- with $app.values }}
+    repoURL: {{ $.Values.chart.repo }}
+    path: {{ $.Values.chart.path }}
+    targetRevision: {{ $.Values.chart.revision | quote }}
     helm:
       valuesObject:
-        {{- toYaml . | nindent 8 }}
-    {{- end }}
+        image: {{ required (printf "%s needs an image" $name) $app.image }}
+        tier: {{ $tier }}
   destination:
     server: https://kubernetes.default.svc
-    namespace: {{ $app.namespace | default (printf "demo-%s" $name) }}
+    namespace: {{ $tier }}-{{ $name }}
   syncPolicy:
     automated:
       prune: true
       selfHeal: true
+{{- end }}
 {{- end }}

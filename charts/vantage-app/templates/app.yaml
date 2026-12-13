@@ -1,5 +1,7 @@
 {{- $name := .Release.Name -}}
-{{- $labels := dict "app.kubernetes.io/name" $name -}}
+{{- $selector := dict "app.kubernetes.io/name" $name -}}
+{{- /* What kind of thing, and which one: the same two labels terraform puts on the namespace. */ -}}
+{{- $labels := merge (dict "tier" (required "tier is required" .Values.tier) "app" $name) $selector -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -11,7 +13,7 @@ spec:
   strategy:
     type: Recreate
   selector:
-    matchLabels: {{- toYaml $labels | nindent 6 }}
+    matchLabels: {{- toYaml $selector | nindent 6 }}
   template:
     metadata:
       labels: {{- toYaml $labels | nindent 8 }}
@@ -27,15 +29,11 @@ spec:
               value: {{ .Values.profile | quote }}
             - name: VANTAGE_PORT
               value: {{ .Values.port | quote }}
-            {{- range $key, $value := .Values.env }}
-            - name: {{ $key }}
-              value: {{ $value | quote }}
-            {{- end }}
-          {{- if .Values.secrets }}
+          # The Secret terraform makes for an app that was granted secrets; absent otherwise.
           envFrom:
             - secretRef:
                 name: app
-          {{- end }}
+                optional: true
           # /v1/ready answers once every datasource is connected.
           startupProbe:
             httpGet:
@@ -55,30 +53,15 @@ spec:
             # to see it is not root.
             runAsUser: 10001
 ---
+# Terraform's route for the app sends its hostname here: a Service named after the app, port 80.
 apiVersion: v1
 kind: Service
 metadata:
   name: {{ $name }}
   labels: {{- toYaml $labels | nindent 4 }}
 spec:
-  selector: {{- toYaml $labels | nindent 4 }}
+  selector: {{- toYaml $selector | nindent 4 }}
   ports:
     - name: http
       port: 80
       targetPort: http
----
-apiVersion: gateway.networking.k8s.io/v1
-kind: HTTPRoute
-metadata:
-  name: {{ $name }}
-  labels: {{- toYaml $labels | nindent 4 }}
-spec:
-  parentRefs:
-    - name: {{ .Values.gateway.name }}
-      namespace: {{ .Values.gateway.namespace }}
-  hostnames:
-    - {{ required "host is required" .Values.host | quote }}
-  rules:
-    - backendRefs:
-        - name: {{ $name }}
-          port: 80

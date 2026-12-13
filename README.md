@@ -2,8 +2,9 @@
 
 What runs on the `vantage-apps` cluster. Argo CD watches `main` and makes the cluster match.
 
-`apps/values.yaml` lists the apps, each with the chart it is installed from and its version. To
-deploy or upgrade an app, change its entry and push.
+`apps/values.yaml` lists the apps, demos and real ones, each with the image it runs. To deploy or
+upgrade an app, change its image and push. Its namespace, hostname and secrets are not here: they
+come from the app's entry in `vantage-terraform` (`gke-apps.tf`).
 
 ```sh
 helm template apps apps --namespace argocd
