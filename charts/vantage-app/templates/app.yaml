@@ -51,6 +51,9 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             runAsNonRoot: true
+            # The vantage-server image names its user (vantage, 10001); Kubernetes needs the number
+            # to see it is not root.
+            runAsUser: 10001
 ---
 apiVersion: v1
 kind: Service
