@@ -29,10 +29,11 @@ spec:
               value: {{ .Values.profile | quote }}
             - name: VANTAGE_PORT
               value: {{ .Values.port | quote }}
-          # The Secrets terraform makes for what the app was granted: `app` for its secrets, and one
-          # per database server it has a database on (SECRET_POSTGRES_URL, ...). Absent otherwise.
+          # The Secrets terraform makes for what the app was granted: `app` for its secrets, `keys`
+          # for the ones made for it alone (SECRET_FILES_ROUTE_KEY), and one per database server it
+          # has a database on (SECRET_POSTGRES_URL, ...). Absent otherwise.
           envFrom:
-            {{- range list "app" "postgres" "mysql" "mongo" "surreal" }}
+            {{- range list "app" "keys" "postgres" "mysql" "mongo" "surreal" }}
             - secretRef:
                 name: {{ . }}
                 optional: true

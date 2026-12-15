@@ -30,8 +30,24 @@ jobs:
           app="${HEAD_REF#release/}"
           [[ "$app" =~ ^[a-z][a-z0-9-]*[a-z0-9]$ ]] || { echo "::error::not an app's name: '$app'"; exit 1; }
 
-          changed="$(git diff --name-only "$(git merge-base "$BASE_SHA" "$HEAD_SHA")" "$HEAD_SHA")"
-          [ "$changed" = "apps/$app.yaml" ] || { echo "::error::a release of $app changes apps/$app.yaml only; this changes:"; echo "$changed"; exit 1; }
+          file="apps/$app.yaml"
 
-          grep -Eqx 'tag: [A-Za-z0-9][A-Za-z0-9._-]*' "apps/$app.yaml" && [ "$(wc -l < "apps/$app.yaml")" -eq 1 ] \
-            || { echo "::error::apps/$app.yaml holds one line, 'tag: <version>'"; exit 1; }
+          # Exactly one path, added or changed in place; a rename shows as a removal and an
+          # addition, which is two.
+          changed="$(git diff --no-renames --name-status "$(git merge-base "$BASE_SHA" "$HEAD_SHA")" "$HEAD_SHA")"
+          case "$changed" in
+            "A"$'\t'"$file" | "M"$'\t'"$file") ;;
+            *) echo "::error::a release of $app adds or changes $file only; this does:"; echo "$changed"; exit 1 ;;
+          esac
+
+          # An ordinary file, not a link or an executable, as the pull request's own commit has it.
+          mode="$(git ls-tree "$HEAD_SHA" -- "$file" | cut -d' ' -f1)"
+          [ "$mode" = "100644" ] || { echo "::error::$file must be an ordinary file (mode 100644), not $mode"; exit 1; }
+
+          # Byte for byte one line, `tag: <version>` and its newline. The x keeps the shell from
+          # dropping newlines at the end before they are checked.
+          content="$(git show "$HEAD_SHA:$file"; printf x)"
+          newline=$'\n'
+          one_line="^tag: [A-Za-z0-9][A-Za-z0-9._-]*${newline}x\$"
+          [[ "$content" =~ $one_line ]] \
+            || { echo "::error::$file holds exactly one line, 'tag: <version>'"; exit 1; }
