@@ -50,12 +50,17 @@ spec:
               path: /v1/ready
               port: http
           resources: {{- toYaml .Values.resources | nindent 12 }}
+          # The namespace enforces Pod Security `restricted`; a pod without all of this is refused.
           securityContext:
             allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
             runAsNonRoot: true
             # The vantage-server image names its user (vantage, 10001); Kubernetes needs the number
             # to see it is not root.
             runAsUser: 10001
+            seccompProfile:
+              type: RuntimeDefault
 ---
 # Terraform's route for the app sends its hostname here: a Service named after the app, port 80.
 apiVersion: v1
