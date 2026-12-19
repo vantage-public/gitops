@@ -12,6 +12,11 @@ profile: prod
 
 port: 8090
 
+# Several APIs of one project in one pod: a container each, from the same image, serving
+# api/<name>.yaml on its own port (`static: true` also serves the web frontend built into the
+# image). Set by terraform, like the image. Empty: the image's one API, on `port`.
+apis: []
+
 resources:
   requests:
     cpu: 25m
