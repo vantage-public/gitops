@@ -50,13 +50,17 @@ spec:
             {{- end }}
           # The Secrets terraform makes for what the app was granted: `app` for its secrets, `keys`
           # for the ones made for it alone (SECRET_FILES_ROUTE_KEY), and one per database server it
-          # has a database on (SECRET_POSTGRES_URL, ...). Absent otherwise.
+          # has a database on (SECRET_POSTGRES_URL, ...). Absent otherwise. A prod app also gets the
+          # ConfigMap `settings`: plain values such as GOOGLE_CLIENT_ID.
           envFrom:
             {{- range list "app" "keys" "postgres" "mysql" "mongo" "surreal" }}
             - secretRef:
                 name: {{ . }}
                 optional: true
             {{- end }}
+            - configMapRef:
+                name: settings
+                optional: true
           # /v1/ready answers once every datasource is connected.
           startupProbe:
             httpGet:
