@@ -2,6 +2,15 @@
 {{- $selector := dict "app.kubernetes.io/name" $name -}}
 {{- /* What kind of thing, and which one: the same two labels terraform puts on the namespace. */ -}}
 {{- $labels := merge (dict "tier" (required "tier is required" .Values.tier) "app" $name) $selector -}}
+{{- $_ := required "image is required" .Values.image -}}
+{{- /* A container per API when terraform lists them; else the image's own one, on `port`. */ -}}
+{{- $containers := list -}}
+{{- range .Values.apis -}}
+{{- $containers = append $containers (dict "name" (required "an API needs a name" .name) "portName" .name "port" (required "an API needs a port" .port) "api" .name "static" .static) -}}
+{{- end -}}
+{{- if not $containers -}}
+{{- $containers = list (dict "name" "app" "portName" "http" "port" .Values.port "api" "" "static" false) -}}
+{{- end -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -19,16 +28,26 @@ spec:
       labels: {{- toYaml $labels | nindent 8 }}
     spec:
       containers:
-        - name: app
-          image: {{ required "image is required" .Values.image }}{{ with .Values.tag }}:{{ . }}{{ end }}
+        {{- range $containers }}
+        - name: {{ .name }}
+          image: {{ $.Values.image }}{{ with $.Values.tag }}:{{ . }}{{ end }}
+          {{- if .static }}
+          # The API's web frontend, built into the image.
+          args: ["--static", "/app/web"]
+          {{- end }}
           ports:
-            - name: http
-              containerPort: {{ .Values.port }}
+            - name: {{ .portName }}
+              containerPort: {{ .port }}
           env:
             - name: VANTAGE_PROFILE
-              value: {{ .Values.profile | quote }}
+              value: {{ $.Values.profile | quote }}
             - name: VANTAGE_PORT
-              value: {{ .Values.port | quote }}
+              value: {{ .port | quote }}
+            {{- with .api }}
+            # Which api/<name>.yaml this container serves; the image holds them all.
+            - name: VANTAGE_API
+              value: {{ . | quote }}
+            {{- end }}
           # The Secrets terraform makes for what the app was granted: `app` for its secrets, `keys`
           # for the ones made for it alone (SECRET_FILES_ROUTE_KEY), and one per database server it
           # has a database on (SECRET_POSTGRES_URL, ...). Absent otherwise.
@@ -42,14 +61,14 @@ spec:
           startupProbe:
             httpGet:
               path: /v1/ready
-              port: http
+              port: {{ .portName }}
             periodSeconds: 2
             failureThreshold: 60
           readinessProbe:
             httpGet:
               path: /v1/ready
-              port: http
-          resources: {{- toYaml .Values.resources | nindent 12 }}
+              port: {{ .portName }}
+          resources: {{- toYaml $.Values.resources | nindent 12 }}
           # The namespace enforces Pod Security `restricted`; a pod without all of this is refused.
           securityContext:
             allowPrivilegeEscalation: false
@@ -61,8 +80,10 @@ spec:
             runAsUser: 10001
             seccompProfile:
               type: RuntimeDefault
+        {{- end }}
 ---
-# Terraform's route for the app sends its hostname here: a Service named after the app, port 80.
+# Terraform's route for a public app sends its hostname here: a Service named after the app, port
+# 80. An app with several APIs gets a port per API instead, each named and numbered as its API.
 apiVersion: v1
 kind: Service
 metadata:
@@ -71,6 +92,14 @@ metadata:
 spec:
   selector: {{- toYaml $selector | nindent 4 }}
   ports:
+    {{- if .Values.apis }}
+    {{- range .Values.apis }}
+    - name: {{ .name }}
+      port: {{ .port }}
+      targetPort: {{ .name }}
+    {{- end }}
+    {{- else }}
     - name: http
       port: 80
       targetPort: http
+    {{- end }}
