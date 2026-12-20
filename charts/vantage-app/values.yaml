@@ -17,6 +17,14 @@ port: 8090
 # image). Set by terraform, like the image. Empty: the image's one API, on `port`.
 apis: []
 
+# The pod's service account, made by terraform (a prod app's is named after it). Empty: the
+# namespace's `default`.
+serviceAccount: ""
+
+# The apps this one calls inside the cluster, by name. Each gets a projected token with that
+# app as its audience, at /var/run/secrets/vantage/<app>/token. Set by terraform.
+calls: []
+
 resources:
   requests:
     cpu: 25m

@@ -27,6 +27,27 @@ spec:
     metadata:
       labels: {{- toYaml $labels | nindent 8 }}
     spec:
+      {{- with .Values.serviceAccount }}
+      # Terraform makes it: its name is how the apps this one calls know who is calling.
+      serviceAccountName: {{ . }}
+      {{- end }}
+      # No credentials for the Kubernetes API: no app calls it.
+      automountServiceAccountToken: false
+      {{- with .Values.calls }}
+      # A token per app this one calls, for that app alone (audience = its name), at
+      # /var/run/secrets/vantage/<app>/token. The kubelet rewrites it before it expires; the
+      # server reads the file on every call.
+      volumes:
+        - name: calls
+          projected:
+            sources:
+              {{- range . }}
+              - serviceAccountToken:
+                  audience: {{ . | quote }}
+                  expirationSeconds: 600
+                  path: {{ . }}/token
+              {{- end }}
+      {{- end }}
       containers:
         {{- range $containers }}
         - name: {{ .name }}
@@ -72,6 +93,12 @@ spec:
             httpGet:
               path: /v1/ready
               port: {{ .portName }}
+          {{- if $.Values.calls }}
+          volumeMounts:
+            - name: calls
+              mountPath: /var/run/secrets/vantage
+              readOnly: true
+          {{- end }}
           resources: {{- toYaml $.Values.resources | nindent 12 }}
           # The namespace enforces Pod Security `restricted`; a pod without all of this is refused.
           securityContext:
