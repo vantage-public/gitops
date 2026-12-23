@@ -25,6 +25,11 @@ serviceAccount: ""
 # app as its audience, at /var/run/secrets/vantage/<app>/token. Set by terraform.
 calls: []
 
+# The image brings its database up to date: its /app/migrate runs before the app starts, and the old
+# pod keeps serving until the new one is ready (so for a moment there are two: the app must keep its
+# sessions in its database). Set by terraform.
+migrate: false
+
 resources:
   requests:
     cpu: 25m
