@@ -20,7 +20,16 @@ spec:
   # One pod: a Vantage server keeps sessions, and often its database, to itself.
   replicas: 1
   strategy:
+    {{- if .Values.migrate }}
+    # The new pod comes up beside the old one, which stops once the new one is ready: a migration
+    # that fails leaves the old version serving.
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    {{- else }}
     type: Recreate
+    {{- end }}
   selector:
     matchLabels: {{- toYaml $selector | nindent 6 }}
   template:
@@ -47,6 +56,30 @@ spec:
                   expirationSeconds: 600
                   path: {{ . }}/token
               {{- end }}
+      {{- end }}
+      {{- if .Values.migrate }}
+      initContainers:
+        # Brings the app's database up to this version before the app starts. The image holds the
+        # program; running it again changes nothing.
+        - name: migrate
+          image: {{ .Values.image }}{{ with .Values.tag }}:{{ . }}{{ end }}
+          command: ["/app/migrate"]
+          # The database logins only.
+          envFrom:
+            {{- range list "postgres" "mysql" "mongo" "surreal" }}
+            - secretRef:
+                name: {{ . }}
+                optional: true
+            {{- end }}
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            runAsNonRoot: true
+            runAsUser: 10001
+            seccompProfile:
+              type: RuntimeDefault
       {{- end }}
       containers:
         {{- range $containers }}
