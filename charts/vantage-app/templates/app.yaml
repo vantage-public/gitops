@@ -19,6 +19,8 @@ metadata:
 spec:
   # One pod: a Vantage server keeps sessions, and often its database, to itself.
   replicas: 1
+  # Old versions kept, scaled to nothing. Going back is a change to the tag in this repository.
+  revisionHistoryLimit: 2
   strategy:
     {{- if .Values.migrate }}
     # The new pod comes up beside the old one, which stops once the new one is ready: a migration
