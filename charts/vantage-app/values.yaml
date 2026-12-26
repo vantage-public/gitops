@@ -10,11 +10,17 @@ tier: ""
 # The Vantage profile the server runs under (application.yaml `profiles:`).
 profile: prod
 
+# The port of an app with one container. Terraform sets it for an image with a server of its own.
 port: 8090
 
+# How Kubernetes tells that a container is ready: "" asks a Vantage server for /v1/ready; "tcp" only
+# connects to the port, for an image with a server of its own (a website). Set by terraform.
+probe: ""
+
 # Several APIs of one project in one pod: a container each, from the same image, serving
-# api/<name>.yaml on its own port (`static: true` also serves the web frontend built into the
-# image). Set by terraform, like the image. Empty: the image's one API, on `port`.
+# api/<name>.yaml on its own port. `static: true` also serves the web frontend built into the image,
+# from `web`, or /app/web when that is empty. Set by terraform, like the image. Empty: the image's
+# one API, on `port`.
 apis: []
 
 # The pod's service account, made by terraform (a prod app's is named after it). Empty: the
