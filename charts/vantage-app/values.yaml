@@ -36,9 +36,11 @@ calls: []
 # sessions in its database). Set by terraform.
 migrate: false
 
+# Per container. The processor time is what a node keeps free for it, not a limit: idle, a container
+# uses 1-2m, and a release with `migrate` needs room for the old pod and the new one at once.
 resources:
   requests:
-    cpu: 25m
+    cpu: 10m
     memory: 96Mi
   limits:
     memory: 512Mi
