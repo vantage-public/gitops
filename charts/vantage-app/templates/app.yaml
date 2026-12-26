@@ -6,7 +6,7 @@
 {{- /* A container per API when terraform lists them; else the image's own one, on `port`. */ -}}
 {{- $containers := list -}}
 {{- range .Values.apis -}}
-{{- $containers = append $containers (dict "name" (required "an API needs a name" .name) "portName" .name "port" (required "an API needs a port" .port) "api" .name "static" .static) -}}
+{{- $containers = append $containers (dict "name" (required "an API needs a name" .name) "portName" .name "port" (required "an API needs a port" .port) "api" .name "static" .static "web" .web) -}}
 {{- end -}}
 {{- if not $containers -}}
 {{- $containers = list (dict "name" "app" "portName" "http" "port" .Values.port "api" "" "static" false) -}}
@@ -89,7 +89,7 @@ spec:
           image: {{ $.Values.image }}{{ with $.Values.tag }}:{{ . }}{{ end }}
           {{- if .static }}
           # The API's web frontend, built into the image.
-          args: ["--static", "/app/web"]
+          args: ["--static", {{ .web | default "/app/web" | quote }}]
           {{- end }}
           ports:
             - name: {{ .portName }}
@@ -117,6 +117,17 @@ spec:
             - configMapRef:
                 name: settings
                 optional: true
+          {{- if eq $.Values.probe "tcp" }}
+          # Not a Vantage server: ready once it takes connections.
+          startupProbe:
+            tcpSocket:
+              port: {{ .portName }}
+            periodSeconds: 2
+            failureThreshold: 60
+          readinessProbe:
+            tcpSocket:
+              port: {{ .portName }}
+          {{- else }}
           # /v1/ready answers once every datasource is connected.
           startupProbe:
             httpGet:
@@ -128,6 +139,7 @@ spec:
             httpGet:
               path: /v1/ready
               port: {{ .portName }}
+          {{- end }}
           {{- if $.Values.calls }}
           volumeMounts:
             - name: calls
