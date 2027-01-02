@@ -5,12 +5,19 @@
 {{- $_ := required "image is required" .Values.image -}}
 {{- /* A container per API when terraform lists them; else the image's own one, on `port`. */ -}}
 {{- $containers := list -}}
+{{- $worker := .Values.worker -}}
+{{- if and $worker .Values.apis -}}
+{{- fail "a worker serves no APIs: leave `apis` empty" -}}
+{{- end -}}
 {{- range .Values.apis -}}
 {{- $containers = append $containers (dict "name" (required "an API needs a name" .name) "portName" .name "port" (required "an API needs a port" .port) "api" .name "static" .static "web" .web) -}}
 {{- end -}}
-{{- if not $containers -}}
+{{- if $worker -}}
+{{- $containers = list (dict "name" "worker") -}}
+{{- else if not $containers -}}
 {{- $containers = list (dict "name" "app" "portName" "http" "port" .Values.port "api" "" "static" false) -}}
 {{- end -}}
+{{- $volumes := or .Values.calls .Values.files $worker -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -42,13 +49,19 @@ spec:
       # Terraform makes it: its name is how the apps this one calls know who is calling.
       serviceAccountName: {{ . }}
       {{- end }}
-      # No credentials for the Kubernetes API: no app calls it.
+      {{- if .Values.kubeApi }}
+      # Reads the cluster through the Kubernetes API, with what terraform granted the service account.
+      automountServiceAccountToken: true
+      {{- else }}
+      # No credentials for the Kubernetes API: the app doesn't call it.
       automountServiceAccountToken: false
-      {{- with .Values.calls }}
-      # A token per app this one calls, for that app alone (audience = its name), at
-      # /var/run/secrets/vantage/<app>/token. The kubelet rewrites it before it expires; the
-      # server reads the file on every call.
+      {{- end }}
+      {{- if $volumes }}
       volumes:
+        {{- with .Values.calls }}
+        # A token per app this one calls, for that app alone (audience = its name), at
+        # /var/run/secrets/vantage/<app>/token. The kubelet rewrites it before it expires; the
+        # server reads the file on every call.
         - name: calls
           projected:
             sources:
@@ -58,6 +71,20 @@ spec:
                   expirationSeconds: 600
                   path: {{ . }}/token
               {{- end }}
+        {{- end }}
+        {{- with .Values.files }}
+        # Terraform's ConfigMap of files, such as a worker's configuration, at /etc/vantage/files.
+        - name: files
+          configMap:
+            name: {{ . }}
+        {{- end }}
+        {{- if $worker }}
+        # Where a worker keeps what it has done so far. Lost with the pod: a worker starts again
+        # from what it can read back.
+        - name: state
+          emptyDir:
+            sizeLimit: 64Mi
+        {{- end }}
       {{- end }}
       {{- if .Values.migrate }}
       initContainers:
@@ -87,6 +114,17 @@ spec:
         {{- range $containers }}
         - name: {{ .name }}
           image: {{ $.Values.image }}{{ with $.Values.tag }}:{{ . }}{{ end }}
+          {{- if $worker }}
+          {{- with $.Values.command }}
+          command: {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $.Values.args }}
+          args: {{- toYaml . | nindent 12 }}
+          {{- end }}
+          env:
+            - name: VANTAGE_PROFILE
+              value: {{ $.Values.profile | quote }}
+          {{- else }}
           {{- if .static }}
           # The API's web frontend, built into the image.
           args: ["--static", {{ .web | default "/app/web" | quote }}]
@@ -104,6 +142,7 @@ spec:
             - name: VANTAGE_API
               value: {{ . | quote }}
             {{- end }}
+          {{- end }}
           # The Secrets terraform makes for what the app was granted: `app` for its secrets, `keys`
           # for the ones made for it alone (SECRET_FILES_ROUTE_KEY), and one per database server it
           # has a database on (SECRET_POSTGRES_URL, ...). Absent otherwise. A prod app also gets the
@@ -117,7 +156,9 @@ spec:
             - configMapRef:
                 name: settings
                 optional: true
-          {{- if eq $.Values.probe "tcp" }}
+          {{- if $worker }}
+          # A worker takes no connections, so nothing to probe: Kubernetes restarts it when it exits.
+          {{- else if eq $.Values.probe "tcp" }}
           # Not a Vantage server: ready once it takes connections.
           startupProbe:
             tcpSocket:
@@ -140,11 +181,22 @@ spec:
               path: /v1/ready
               port: {{ .portName }}
           {{- end }}
-          {{- if $.Values.calls }}
+          {{- if $volumes }}
           volumeMounts:
+            {{- if $.Values.calls }}
             - name: calls
               mountPath: /var/run/secrets/vantage
               readOnly: true
+            {{- end }}
+            {{- if $.Values.files }}
+            - name: files
+              mountPath: /etc/vantage/files
+              readOnly: true
+            {{- end }}
+            {{- if $worker }}
+            - name: state
+              mountPath: /var/lib/vantage
+            {{- end }}
           {{- end }}
           resources: {{- toYaml $.Values.resources | nindent 12 }}
           # The namespace enforces Pod Security `restricted`; a pod without all of this is refused.
@@ -159,6 +211,7 @@ spec:
             seccompProfile:
               type: RuntimeDefault
         {{- end }}
+{{- if not $worker }}
 ---
 # Terraform's route for a public app sends its hostname here: a Service named after the app, port
 # 80. An app with several APIs gets a port per API instead, each named and numbered as its API.
@@ -181,3 +234,4 @@ spec:
       port: 80
       targetPort: http
     {{- end }}
+{{- end }}

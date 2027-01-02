@@ -36,6 +36,24 @@ calls: []
 # sessions in its database). Set by terraform.
 migrate: false
 
+# A program that serves nothing, such as an agent that reads the cluster and reports to an app: one
+# container named `worker`, no ports, no Service and no readiness check (Kubernetes restarts it when
+# it exits). It gets the same Secrets and `settings` as a server, and a writable /var/lib/vantage
+# that is lost with the pod. `apis` must be empty. Set by terraform.
+worker: false
+
+# A worker's program and its arguments, when the image's own don't fit. Set by terraform.
+command: []
+args: []
+
+# Mounts the service account's token for the Kubernetes API. Only for an app that reads the cluster,
+# such as a worker: terraform grants its service account what it may read. Set by terraform.
+kubeApi: false
+
+# The name of a ConfigMap terraform makes in the namespace, mounted read only at /etc/vantage/files:
+# one file per key, such as a worker's configuration. Empty: none. Set by terraform.
+files: ""
+
 # Per container. The processor time is what a node keeps free for it, not a limit: idle, a container
 # uses 1-2m, and a release with `migrate` needs room for the old pod and the new one at once.
 resources:
