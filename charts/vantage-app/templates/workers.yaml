@@ -1,0 +1,95 @@
+{{- /* The app's workers (values.yaml `workers`): programs released with it that serve nothing. */ -}}
+{{- $tier := required "tier is required" .Values.tier -}}
+{{- range .Values.workers }}
+{{- $name := printf "%s-%s" $.Release.Name (required "a worker needs a name" .name) }}
+{{- /* Not the app's own app.kubernetes.io/name: the app's Service selects by it. */ -}}
+{{- $selector := dict "app.kubernetes.io/name" $name }}
+{{- $labels := merge (dict "tier" $tier "app" $.Release.Name "app.kubernetes.io/component" .name) $selector }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{- toYaml $labels | nindent 4 }}
+spec:
+  # One: a worker keeps what it has done to itself.
+  replicas: 1
+  revisionHistoryLimit: 2
+  # The old pod stops before the new one starts, so two never run at once.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {{- toYaml $selector | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- toYaml $labels | nindent 8 }}
+    spec:
+      {{- with .serviceAccount }}
+      # Terraform makes it, with what the worker may read and nothing else.
+      serviceAccountName: {{ . }}
+      {{- end }}
+      {{- if .kubeApi }}
+      # Reads the cluster through the Kubernetes API, with what terraform granted the service account.
+      automountServiceAccountToken: true
+      {{- else }}
+      automountServiceAccountToken: false
+      {{- end }}
+      volumes:
+        {{- with .tokens }}
+        # A token per audience, for the app this worker reports to. The kubelet rewrites it before
+        # it expires; the worker reads the file again before each sign-in.
+        - name: tokens
+          projected:
+            sources:
+              {{- range . }}
+              - serviceAccountToken:
+                  audience: {{ . | quote }}
+                  expirationSeconds: 600
+                  path: {{ . }}/token
+              {{- end }}
+        {{- end }}
+        {{- with .files }}
+        # Terraform's ConfigMap of files, such as the worker's configuration.
+        - name: files
+          configMap:
+            name: {{ . }}
+        {{- end }}
+        # What the worker has done so far. Lost with the pod: it starts again from what it can read back.
+        - name: state
+          emptyDir:
+            sizeLimit: 64Mi
+      containers:
+        - name: worker
+          image: {{ required "a worker needs an image" .image }}{{ with $.Values.tag }}:{{ . }}{{ end }}
+          {{- with .command }}
+          command: {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .args }}
+          args: {{- toYaml . | nindent 12 }}
+          {{- end }}
+          # No ports and no readiness check: it takes no connections. Kubernetes restarts it when it exits.
+          volumeMounts:
+            {{- if .tokens }}
+            - name: tokens
+              mountPath: /var/run/secrets/vantage
+              readOnly: true
+            {{- end }}
+            {{- if .files }}
+            - name: files
+              mountPath: /etc/vantage/files
+              readOnly: true
+            {{- end }}
+            - name: state
+              mountPath: /var/lib/vantage
+          resources: {{- toYaml $.Values.resources | nindent 12 }}
+          # The namespace enforces Pod Security `restricted`; a pod without all of this is refused.
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            runAsNonRoot: true
+            runAsUser: 10001
+            readOnlyRootFilesystem: true
+            seccompProfile:
+              type: RuntimeDefault
+{{- end }}
